@@ -381,6 +381,15 @@
 };
 
 /*
+ * Apple MFi auth coprocessor (vendor auth-cp node: i2c-channel 0,
+ * cp_reset-gpio gpa 11) at 0x11, opened from userspace by LIVI as
+ * /dev/i2c-0. No child node: no kernel driver binds it.
+ */
+&i2c0 {
+	status = "okay";
+};
+
+/*
  * Rear camera: TW9990 at 0x44 on I2C3, reset on gpa 30, BT.656 into CIF
  * port 0; reverse gear on gpa 31, active high ("M111_REVERSE_CPU"). All from
  * the vendor's own board files (mobis/tcc8031-android-avn.dtsi tcc_camera,
