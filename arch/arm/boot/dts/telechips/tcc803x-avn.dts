@@ -485,6 +485,22 @@
 		touchscreen-size-x = <1920>;
 		touchscreen-size-y = <720>;
 	};
+
+	/*
+	 * SiW SW17700, the Ioniq 5's touch on the same bus (stock siw_touch
+	 * 1-0028, GIC 35). One DT for both cars: the controller a unit lacks
+	 * fails its probe. Same interrupt and type as the FT7251's, since a
+	 * second type for one hwirq fails its mapping. No reset-gpios: the
+	 * stock pin is not known yet.
+	 */
+	touchscreen@28 {
+		compatible = "siw,sw17700";
+		reg = <0x28>;
+		interrupt-parent = <&gic>;
+		interrupts = <GIC_SPI 3 IRQ_TYPE_LEVEL_HIGH>;
+		touchscreen-size-x = <1920>;
+		touchscreen-size-y = <720>;
+	};
 };
 
 /*

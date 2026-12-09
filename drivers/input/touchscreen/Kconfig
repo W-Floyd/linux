@@ -1228,6 +1228,18 @@ config TOUCHSCREEN_SIS_I2C
 	  To compile this driver as a module, choose M here: the
 	  module will be called sis_i2c.
 
+config TOUCHSCREEN_SIW_SW17700
+	tristate "SiW SW17700 touchscreen"
+	depends on I2C
+	help
+	  Say Y here if you have a touchscreen using the SiW (Silicon Works)
+	  SW17700 controller, as in LG Display's automotive panels.
+
+	  If unsure, say N.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called siw-sw17700.
+
 config TOUCHSCREEN_ST1232
 	tristate "Sitronix ST1232 or ST1633 touchscreen controllers"
 	depends on I2C
