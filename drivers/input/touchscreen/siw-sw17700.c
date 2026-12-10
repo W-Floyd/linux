@@ -98,6 +98,53 @@ static int sw17700_write_u32(struct sw17700 *ts, u16 addr, u32 val)
 	return ret == sizeof(buf) ? 0 : -EIO;
 }
 
+/*
+ * A Mobis unit drives the controller's CE from a GPIO of the display
+ * deserializer (mobis,ce-des: its I2C address and the pin's GPIO_A register),
+ * as the stock driver does: 0x90 raises it, 0x80 lowers it. Raised only from
+ * exactly 0x80, the low the stock driver leaves at power-off, so a unit
+ * whose deserializer pin is something else is left alone.
+ */
+static int sw17700_release_ce(struct sw17700 *ts)
+{
+	struct device *dev = &ts->client->dev;
+	u32 des[2];
+	u8 reg[2], val, wr[3];
+	struct i2c_msg msgs[] = {
+		{ .len = sizeof(reg), .buf = reg },
+		{ .flags = I2C_M_RD, .len = 1, .buf = &val },
+	};
+	int ret;
+
+	if (of_property_read_u32_array(dev->of_node, "mobis,ce-des", des, 2))
+		return -ENODEV;
+
+	put_unaligned_be16(des[1], reg);
+	msgs[0].addr = msgs[1].addr = des[0];
+	ret = i2c_transfer(ts->client->adapter, msgs, ARRAY_SIZE(msgs));
+	if (ret != ARRAY_SIZE(msgs)) {
+		dev_info(dev, "deserializer 0x%02x: no answer (%d)\n", des[0], ret);
+		return ret < 0 ? ret : -EIO;
+	}
+	if (val != 0x80) {
+		dev_info(dev, "CE pin 0x%04x is %02x: not raised\n", des[1], val);
+		return -ENODEV;
+	}
+
+	wr[0] = reg[0];
+	wr[1] = reg[1];
+	wr[2] = 0x90;
+	msgs[0].len = sizeof(wr);
+	msgs[0].buf = wr;
+	ret = i2c_transfer(ts->client->adapter, msgs, 1);
+	if (ret != 1)
+		return ret < 0 ? ret : -EIO;
+
+	dev_info(dev, "CE raised on deserializer 0x%02x\n", des[0]);
+	msleep(210);	/* SiW's hw_reset_delay */
+	return 0;
+}
+
 static void sw17700_report(struct sw17700 *ts, const u8 *pkt, int count)
 {
 	int i;
@@ -239,6 +286,8 @@ static int sw17700_probe(struct i2c_client *client)
 		msleep(210);	/* SiW's hw_reset_delay */
 
 	ret = sw17700_read_u32(ts, SW17700_CHIP_ID, &id);
+	if (ret && !sw17700_release_ce(ts))
+		ret = sw17700_read_u32(ts, SW17700_CHIP_ID, &id);
 	if (ret)
 		return dev_err_probe(dev, ret, "chip id read failed\n");
 	if (id != 0x31373730)	/* "1770" */
