@@ -524,7 +524,6 @@
 		 * hevc_dev_mgr; SPI 136 = stock "GIC 168"). Unlike the CODA's, its
 		 * CHEVC and BHEVC channels may be off: enabled first, as the vendor
 		 * does. Firmware: the bit_code array of the stock hevc_lib.ko.
-		 * Disabled until it has run on the unit.
 		 */
 		hevc: video-codec@15200000 {
 			compatible = "telechips,tcc803x-wave410";
