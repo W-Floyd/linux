@@ -6,9 +6,9 @@
  * touch.
  *
  * Each channel is registered as a clk_hw, indexed by its CLKCTRL id (one-cell
- * specifier): the rate is read from the monitor, never cached. No enable or
- * disable op, so the framework never gates a channel. Rate setting is off
- * unless fbus_set_rate is given (below).
+ * specifier): the rate is read from the monitor, never cached. No disable op,
+ * so the framework never gates a channel; only the video channels have an
+ * enable op (below). Rate setting is off unless fbus_set_rate is given.
  *
  * At probe it also logs the state of the clock gates the monitor owns (IOBUS,
  * VPUBUS, ISOTOP) and times the CPU with its own cycle counter: the real clock,
@@ -26,6 +26,7 @@
 
 #define SIP_CLK_SET_CLKCTRL	0x82000003
 #define SIP_CLK_GET_CLKCTRL	0x82000004
+#define SIP_CLK_ENABLE_CLKCTRL	0x82000005
 #define SIP_CLK_IS_CLKCTRL	0x82000007
 #define SIP_CLK_IS_IOBUS	0x82000013
 #define SIP_CLK_IS_VPUBUS	0x8200001b
@@ -45,9 +46,13 @@ static const struct {
 	{ 8, "gpu" },
 	{ 9, "ddi" },
 	{ 11, "io" },
+	{ 12, "coda" },
+	{ 13, "chevc" },
+	{ 15, "bhevc" },
 };
 
-#define TCC803X_FBUS_NR		12	/* CLKCTRL ids 0-11; 1 and 10 unregistered */
+#define TCC803X_FBUS_NR		16	/* CLKCTRL ids 0-15; 1, 10 and 14 unregistered */
+#define TCC803X_FBUS_VIDEO	12	/* the codecs' own channels: from here on */
 
 /*
  * EXPERIMENTAL, default off: let the framework set a channel's rate with the
@@ -131,6 +136,27 @@ static int fbus_set_rate_op(struct clk_hw *hw, unsigned long rate,
 }
 
 static const struct clk_ops fbus_ops = {
+	.is_enabled = fbus_is_enabled,
+	.recalc_rate = fbus_recalc_rate,
+	.determine_rate = fbus_determine_rate,
+	.set_rate = fbus_set_rate_op,
+};
+
+/*
+ * Stock runs the CODA's channel but may leave the Wave410's (CHEVC, BHEVC)
+ * off, and a register access behind a stopped channel stalls the bus. The
+ * vendor enables them with ENABLE_CLKCTRL before the codec's gates (TOPST
+ * vpu_hevc_dec_mgr_sys.c). Never disabled, as the video-bus gates.
+ */
+static int fbus_enable(struct clk_hw *hw)
+{
+	if (sip_failed(sip_call(SIP_CLK_ENABLE_CLKCTRL, to_fbus_clk(hw)->id, 0, 0)))
+		return -EIO;
+	return 0;
+}
+
+static const struct clk_ops fbus_video_ops = {
+	.enable = fbus_enable,
 	.is_enabled = fbus_is_enabled,
 	.recalc_rate = fbus_recalc_rate,
 	.determine_rate = fbus_determine_rate,
@@ -313,7 +339,8 @@ static int tcc803x_fbus_probe(struct platform_device *pdev)
 		struct clk_init_data init = {
 			.name = devm_kasprintf(dev, GFP_KERNEL, "fbus_%s",
 					       tcc803x_fbus[i].name),
-			.ops = &fbus_ops,
+			.ops = tcc803x_fbus[i].id >= TCC803X_FBUS_VIDEO ?
+			       &fbus_video_ops : &fbus_ops,
 			.flags = CLK_GET_RATE_NOCACHE | CLK_IGNORE_UNUSED,
 		};
 

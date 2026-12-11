@@ -11,8 +11,9 @@ maintainers:
 
 description:
   A Chips&Media Wave4 series HEVC (Main profile) decoder with its own VCPU
-  firmware, next to the CODA960 on the TCC803x video bus. Its bus and core
-  clocks are video-bus gates owned by the secure monitor.
+  firmware, next to the CODA960 on the TCC803x video bus. Its clocks, the
+  video bus's and its own CKC channels and its video-bus gates, are owned by
+  the secure monitor.
 
 properties:
   compatible:
@@ -26,11 +27,17 @@ properties:
 
   clocks:
     items:
+      - description: video bus CKC channel (CLKCTRL 5)
+      - description: HEVC core CKC channel (CLKCTRL 13)
+      - description: HEVC bus CKC channel (CLKCTRL 15)
       - description: HEVC core video-bus gate
       - description: HEVC bus video-bus gate
 
   clock-names:
     items:
+      - const: vbus
+      - const: chevc
+      - const: bhevc
       - const: core
       - const: bus
 
@@ -56,8 +63,9 @@ examples:
         compatible = "telechips,tcc803x-wave410";
         reg = <0x15200000 0xa000>;
         interrupts = <GIC_SPI 136 IRQ_TYPE_LEVEL_HIGH>;
-        clocks = <&sipclk TCC803X_SIPCLK_VPUBUS_HEVC_CORE>,
+        clocks = <&fbus 5>, <&fbus 13>, <&fbus 15>,
+                 <&sipclk TCC803X_SIPCLK_VPUBUS_HEVC_CORE>,
                  <&sipclk TCC803X_SIPCLK_VPUBUS_HEVC_BUS>;
-        clock-names = "core", "bus";
+        clock-names = "vbus", "chevc", "bhevc", "core", "bus";
         resets = <&sipclk TCC803X_SIPRST_HEVC>;
     };
