@@ -134,12 +134,64 @@ struct tcc803x_i2s {
  * block: "Master Playback Volume" only holds a level, for userspace to send
  * there, so that the sound server takes it for a hardware volume and leaves the
  * samples at full scale. The levels are the stock volume screen's, 0-45;
- * userspace maps each to the value the microcontroller takes for it. The dB
- * scale is nominal: 1 dB a step, the lowest muting.
+ * userspace maps each to the value the microcontroller takes for it.
+ *
+ * The dB scale is not the amplifier's: it makes the sound server's volume
+ * linear in levels, as stock's screen is. PulseAudio and PipeWire take a
+ * volume p (0-1) as 60 * log10(p) dB, so level n is 60 * log10(n / 45) dB and
+ * p = n / 45; 0 mutes. With true dB (about 1 dB a raw step, 75 for 45) every
+ * level a car would use fell between 18 and 36 %.
  */
 #define AMP_VOLUME_MAX		45
 #define AMP_VOLUME_DEFAULT	6
-static const DECLARE_TLV_DB_SCALE(amp_volume_tlv, -4500, 100, 1);
+static const DECLARE_TLV_DB_RANGE(amp_volume_tlv,
+	0, 0, TLV_DB_SCALE_ITEM(TLV_DB_GAIN_MUTE, 0, 1),
+	1, 1, TLV_DB_SCALE_ITEM(-9919, 0, 0),
+	2, 2, TLV_DB_SCALE_ITEM(-8113, 0, 0),
+	3, 3, TLV_DB_SCALE_ITEM(-7057, 0, 0),
+	4, 4, TLV_DB_SCALE_ITEM(-6307, 0, 0),
+	5, 5, TLV_DB_SCALE_ITEM(-5725, 0, 0),
+	6, 6, TLV_DB_SCALE_ITEM(-5250, 0, 0),
+	7, 7, TLV_DB_SCALE_ITEM(-4849, 0, 0),
+	8, 8, TLV_DB_SCALE_ITEM(-4501, 0, 0),
+	9, 9, TLV_DB_SCALE_ITEM(-4194, 0, 0),
+	10, 10, TLV_DB_SCALE_ITEM(-3919, 0, 0),
+	11, 11, TLV_DB_SCALE_ITEM(-3671, 0, 0),
+	12, 12, TLV_DB_SCALE_ITEM(-3444, 0, 0),
+	13, 13, TLV_DB_SCALE_ITEM(-3236, 0, 0),
+	14, 14, TLV_DB_SCALE_ITEM(-3043, 0, 0),
+	15, 15, TLV_DB_SCALE_ITEM(-2863, 0, 0),
+	16, 16, TLV_DB_SCALE_ITEM(-2695, 0, 0),
+	17, 17, TLV_DB_SCALE_ITEM(-2537, 0, 0),
+	18, 18, TLV_DB_SCALE_ITEM(-2388, 0, 0),
+	19, 19, TLV_DB_SCALE_ITEM(-2247, 0, 0),
+	20, 20, TLV_DB_SCALE_ITEM(-2113, 0, 0),
+	21, 21, TLV_DB_SCALE_ITEM(-1986, 0, 0),
+	22, 22, TLV_DB_SCALE_ITEM(-1865, 0, 0),
+	23, 23, TLV_DB_SCALE_ITEM(-1749, 0, 0),
+	24, 24, TLV_DB_SCALE_ITEM(-1638, 0, 0),
+	25, 25, TLV_DB_SCALE_ITEM(-1532, 0, 0),
+	26, 26, TLV_DB_SCALE_ITEM(-1429, 0, 0),
+	27, 27, TLV_DB_SCALE_ITEM(-1331, 0, 0),
+	28, 28, TLV_DB_SCALE_ITEM(-1236, 0, 0),
+	29, 29, TLV_DB_SCALE_ITEM(-1145, 0, 0),
+	30, 30, TLV_DB_SCALE_ITEM(-1057, 0, 0),
+	31, 31, TLV_DB_SCALE_ITEM(-971, 0, 0),
+	32, 32, TLV_DB_SCALE_ITEM(-888, 0, 0),
+	33, 33, TLV_DB_SCALE_ITEM(-808, 0, 0),
+	34, 34, TLV_DB_SCALE_ITEM(-730, 0, 0),
+	35, 35, TLV_DB_SCALE_ITEM(-655, 0, 0),
+	36, 36, TLV_DB_SCALE_ITEM(-581, 0, 0),
+	37, 37, TLV_DB_SCALE_ITEM(-510, 0, 0),
+	38, 38, TLV_DB_SCALE_ITEM(-441, 0, 0),
+	39, 39, TLV_DB_SCALE_ITEM(-373, 0, 0),
+	40, 40, TLV_DB_SCALE_ITEM(-307, 0, 0),
+	41, 41, TLV_DB_SCALE_ITEM(-243, 0, 0),
+	42, 42, TLV_DB_SCALE_ITEM(-180, 0, 0),
+	43, 43, TLV_DB_SCALE_ITEM(-118, 0, 0),
+	44, 44, TLV_DB_SCALE_ITEM(-59, 0, 0),
+	45, 45, TLV_DB_SCALE_ITEM(0, 0, 0)
+);
 
 static int tcc803x_i2s_amp_volume_get(struct snd_kcontrol *kcontrol,
 				      struct snd_ctl_elem_value *ucontrol)
