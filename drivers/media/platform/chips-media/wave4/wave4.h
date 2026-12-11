@@ -120,6 +120,7 @@ struct wave4_ctx {
 	enum wave4_state state;
 	bool abort;		/* job_abort() came before the worker ran the job */
 	bool closing;		/* release() started: no more jobs */
+	spinlock_t last_lock;	/* the drain's LAST buffer, against QBUF */
 	unsigned int dec_fails;	/* consecutive failed DEC_PICs */
 
 	struct v4l2_pix_format src_fmt;

@@ -424,16 +424,23 @@ static void wave4_buf_queue(struct vb2_buffer *vb)
 	struct wave4_ctx *ctx = vb2_get_drv_priv(vb->vb2_queue);
 	struct v4l2_m2m_ctx *m2m = ctx->fh.m2m_ctx;
 
-	if (V4L2_TYPE_IS_CAPTURE(vb->type)) {
-		if (v4l2_m2m_dst_buf_is_last(m2m)) {
-			vbuf->field = V4L2_FIELD_NONE;
-			vb2_set_plane_payload(vb, 0, 0);
-			v4l2_m2m_last_buffer_done(m2m, vbuf);
-			return;
-		}
-		set_bit(vb->index, &ctx->disp_clr);
+	unsigned long flags;
+
+	if (!V4L2_TYPE_IS_CAPTURE(vb->type)) {
+		v4l2_m2m_buf_queue(m2m, vbuf);
+		return;
 	}
-	v4l2_m2m_buf_queue(m2m, vbuf);
+	/* See wave4_finish_drain(). */
+	spin_lock_irqsave(&ctx->last_lock, flags);
+	if (v4l2_m2m_dst_buf_is_last(m2m)) {
+		vbuf->field = V4L2_FIELD_NONE;
+		vb2_set_plane_payload(vb, 0, 0);
+		v4l2_m2m_last_buffer_done(m2m, vbuf);
+	} else {
+		set_bit(vb->index, &ctx->disp_clr);
+		v4l2_m2m_buf_queue(m2m, vbuf);
+	}
+	spin_unlock_irqrestore(&ctx->last_lock, flags);
 }
 
 static void wave4_return_bufs(struct wave4_ctx *ctx, bool output,
@@ -726,10 +733,18 @@ static void wave4_run_init_seq(struct wave4_ctx *ctx)
 static void wave4_finish_drain(struct wave4_ctx *ctx)
 {
 	struct v4l2_m2m_ctx *m2m = ctx->fh.m2m_ctx;
-	struct vb2_v4l2_buffer *dst = v4l2_m2m_dst_buf_remove(m2m);
+	struct vb2_v4l2_buffer *dst;
+	unsigned long flags;
 
 	v4l2_event_queue_fh(&ctx->fh, &(struct v4l2_event){
 		.type = V4L2_EVENT_EOS });
+	/*
+	 * Against wave4_buf_queue(): a buffer queued between finding none here
+	 * and setting next_buf_last would be queued as a plain one, and with
+	 * next_buf_last set no job runs to complete it: the drain never ends.
+	 */
+	spin_lock_irqsave(&ctx->last_lock, flags);
+	dst = v4l2_m2m_dst_buf_remove(m2m);
 	if (!dst) {
 		/*
 		 * The core has no setter for this; as it does itself, leave the
@@ -737,12 +752,13 @@ static void wave4_finish_drain(struct wave4_ctx *ctx)
 		 * or v4l2_m2m_qbuf() before CAPTURE streams.
 		 */
 		m2m->next_buf_last = true;
-		return;
+	} else {
+		ctx->disp_flag |= BIT(dst->vb2_buf.index);
+		dst->field = V4L2_FIELD_NONE;
+		vb2_set_plane_payload(&dst->vb2_buf, 0, 0);
+		v4l2_m2m_last_buffer_done(m2m, dst);
 	}
-	ctx->disp_flag |= BIT(dst->vb2_buf.index);
-	dst->field = V4L2_FIELD_NONE;
-	vb2_set_plane_payload(&dst->vb2_buf, 0, 0);
-	v4l2_m2m_last_buffer_done(m2m, dst);
+	spin_unlock_irqrestore(&ctx->last_lock, flags);
 }
 
 static void wave4_run_decode(struct wave4_ctx *ctx)
@@ -927,6 +943,7 @@ static int wave4_open(struct file *file)
 		return -ENOMEM;
 
 	ctx->dev = dev;
+	spin_lock_init(&ctx->last_lock);
 	INIT_WORK(&ctx->run_work, wave4_run_work);
 
 	ctx->id = ida_alloc_max(&dev->inst_ida, WAVE4_MAX_INSTANCES - 1,
