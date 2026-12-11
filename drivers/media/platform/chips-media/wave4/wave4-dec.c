@@ -184,10 +184,13 @@ static int wave4_enum_fmt_out(struct file *file, void *priv,
 		return -EINVAL;
 	f->pixelformat = V4L2_PIX_FMT_HEVC;
 	/*
-	 * Not V4L2_FMT_FLAG_DYN_RESOLUTION: a mid-stream sequence change fails
-	 * the queues (wave4_run_decode()).
+	 * DYN_RESOLUTION although a mid-stream sequence change still fails the
+	 * queues (wave4_run_decode()): without it GStreamer sets CAPTURE up
+	 * before the first SOURCE_CHANGE, takes that event for a mid-stream
+	 * change, and then restarts CAPTURE at the LAST buffer instead of
+	 * ending: it never finishes a stream.
 	 */
-	f->flags = V4L2_FMT_FLAG_COMPRESSED;
+	f->flags = V4L2_FMT_FLAG_COMPRESSED | V4L2_FMT_FLAG_DYN_RESOLUTION;
 	return 0;
 }
 
